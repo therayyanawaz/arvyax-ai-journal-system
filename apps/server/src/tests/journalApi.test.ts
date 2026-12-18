@@ -104,6 +104,75 @@ describe('journal api', () => {
     });
   });
 
+  async function createInsightFixtures(
+    analyses: Array<{ emotion: string; keywords: string[]; createdAt: string }>
+  ) {
+    for (const [index, analysis] of analyses.entries()) {
+      const text = `Synthetic journal entry ${index + 1}`;
+      await prisma.journalEntry.create({
+        data: {
+          userId: 'insights-user',
+          ambience: 'forest',
+          text,
+          createdAt: new Date(Date.UTC(2026, 2, 1, 0, index)),
+          analysis: {
+            create: {
+              emotion: analysis.emotion,
+              keywordsJson: JSON.stringify(analysis.keywords),
+              summary: 'Synthetic journal analysis.',
+              textHash: hashText(text),
+              createdAt: new Date(analysis.createdAt)
+            }
+          }
+        }
+      });
+    }
+  }
+
+  it('counts every analyzed entry when choosing the top emotion', async () => {
+    await createInsightFixtures([
+      { emotion: 'calm', keywords: ['quiet'], createdAt: '2026-03-10T12:00:00Z' },
+      { emotion: 'calm', keywords: ['stillness'], createdAt: '2026-03-11T12:00:00Z' },
+      {
+        emotion: 'curious',
+        keywords: ['trail', 'moss', 'water', 'air', 'sky'],
+        createdAt: '2026-03-12T12:00:00Z'
+      },
+      {
+        emotion: 'focused',
+        keywords: ['breeze', 'canopy', 'sunlight', 'shade', 'fern'],
+        createdAt: '2026-03-13T12:00:00Z'
+      }
+    ]);
+
+    const response = await request(createApp()).get('/api/journal/insights/insights-user');
+
+    expect(response.status).toBe(200);
+    expect(response.body.topEmotion).toBe('calm');
+  });
+
+  it('returns at most ten unique keywords in newest-analysis order', async () => {
+    await createInsightFixtures([
+      {
+        emotion: 'focused',
+        keywords: ['breeze', 'canopy', 'sunlight', 'shade', 'fern', 'rain', 'leaf'],
+        createdAt: '2026-03-13T12:00:00Z'
+      },
+      {
+        emotion: 'calm',
+        keywords: ['fern', 'trail', 'moss', 'water', 'air', 'sky', 'stone'],
+        createdAt: '2026-03-12T12:00:00Z'
+      }
+    ]);
+
+    const response = await request(createApp()).get('/api/journal/insights/insights-user');
+
+    expect(response.status).toBe(200);
+    expect(response.body.recentKeywords).toEqual([
+      'breeze', 'canopy', 'sunlight', 'shade', 'fern', 'rain', 'leaf', 'trail', 'moss', 'water'
+    ]);
+  });
+
   it('returns 500 with the standard error shape when analysis is requested without llm env vars', async () => {
     env.OPENAI_API_KEY = undefined;
     env.OPENAI_BASE_URL = undefined;
