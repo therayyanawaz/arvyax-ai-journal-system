@@ -1,6 +1,8 @@
 import { JournalRepository } from '../repositories/journalRepository.js';
 import type { InsightsResponse } from '../types/journal.js';
 
+const RECENT_KEYWORD_LIMIT = 10;
+
 type CreateEntryInput = {
   userId: string;
   ambience: string;
@@ -33,34 +35,28 @@ export class JournalService {
     const totalEntries = entries.length;
     const ambienceCounts = new Map<string, number>();
     const emotionCounts = new Map<string, number>();
-    const recentKeywords: string[] = [];
-    const seenKeywords = new Set<string>();
+    const recentKeywords = new Set<string>();
 
     for (const entry of entries) {
       ambienceCounts.set(entry.ambience, (ambienceCounts.get(entry.ambience) ?? 0) + 1);
     }
 
-    const analyzedEntries = entries
-      .filter((entry) => entry.analysis)
-      .sort((left, right) => {
-        return (
-          new Date(right.analysis!.createdAt).getTime() - new Date(left.analysis!.createdAt).getTime()
-        );
-      });
+    const analyses = entries
+      .flatMap(({ analysis }) => (analysis ? [analysis] : []))
+      .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
 
-    for (const entry of analyzedEntries) {
-      const analysis = entry.analysis!;
+    for (const analysis of analyses) {
       emotionCounts.set(analysis.emotion, (emotionCounts.get(analysis.emotion) ?? 0) + 1);
 
-      for (const keyword of JSON.parse(analysis.keywordsJson) as string[]) {
-        if (!seenKeywords.has(keyword)) {
-          seenKeywords.add(keyword);
-          recentKeywords.push(keyword);
-        }
+      if (recentKeywords.size === RECENT_KEYWORD_LIMIT) {
+        continue;
       }
 
-      if (recentKeywords.length >= 10) {
-        break;
+      for (const keyword of JSON.parse(analysis.keywordsJson) as string[]) {
+        recentKeywords.add(keyword);
+        if (recentKeywords.size === RECENT_KEYWORD_LIMIT) {
+          break;
+        }
       }
     }
 
@@ -68,7 +64,7 @@ export class JournalService {
       totalEntries,
       topEmotion: this.pickMostCommon(emotionCounts),
       mostUsedAmbience: this.pickMostCommon(ambienceCounts),
-      recentKeywords
+      recentKeywords: [...recentKeywords]
     };
   }
 

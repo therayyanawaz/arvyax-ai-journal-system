@@ -135,9 +135,9 @@ That keeps:
 `GET /api/journal/insights/:userId` computes:
 
 - `totalEntries`
-- `topEmotion`
+- `topEmotion`: most common emotion across all analyzed entries
 - `mostUsedAmbience`
-- `recentKeywords`
+- `recentKeywords`: up to ten distinct keywords, taking the newest analyses first
 
 It reuses stored analyses and never re-calls the AI provider.
 
